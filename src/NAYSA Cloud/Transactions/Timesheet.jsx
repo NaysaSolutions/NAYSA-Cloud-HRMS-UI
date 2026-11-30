@@ -1,12 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/NAYSA Cloud/Authentication/AuthContext.jsx";
 import { apiClient } from "@/NAYSA Cloud/Configuration/BaseURL.jsx";
+import SearchCutoffRef from "@/NAYSA Cloud/Lookup/SearchRefPayrollPeriod.jsx";
+import SearchBranchRef from "@/NAYSA Cloud/Lookup/SearchBranchRef.jsx";
+import SearchRefDepartment from "@/NAYSA Cloud/Lookup/SearchRefDepartment.jsx";
+import SearchRefPayGroup from "@/NAYSA Cloud/Lookup/SearchRefPayGroup.jsx";
+import SearchRefPosition from "@/NAYSA Cloud/Lookup/SearchRefPosition.jsx";
+import SearchRefClient from "@/NAYSA Cloud/Lookup/SearchRefClient.jsx";
+import SearchRefEmpStatus from "@/NAYSA Cloud/Lookup/SearchRefEmpStatus.jsx";
+import TimesheetUpload from "./TimesheetUpload.jsx";
+import SearchTimesheetEmployee from "@/NAYSA Cloud/Lookup/SearchTimesheetEmployee.jsx";
 
 /* ───────────── constants & helpers ───────────── */
 const API = "/timesheet";
 const EMPTY = { header: null, daily: [], payItems: [], allocations: [], exceptions: [] };
 const FILTER_KEY = "timesheet.filters";
-const DEFAULT_FILTERS = { payFreq: "S", cutOff: "", empNo: "", branchCode: "", groupCode: "", status: "" };
+const DEFAULT_FILTERS = {
+  payFreq: "S", cutoffFrequency: "S1", cutOff: "", cutOffName: "", empNo: "", empName: "",
+  branchCode: "", branchName: "", deptCode: "", deptName: "",
+  positionCode: "", positionName: "", groupCode: "", groupName: "",
+  clientCode: "", clientName: "", empStatus: "", empStatusName: "", status: "",
+};
 const STATUSES = ["GENERATED", "FOR REVIEW", "VALIDATED", "FINALIZED"];
 const FLOW = ["GENERATED", "FOR REVIEW", "VALIDATED", "FINALIZED"];
 
@@ -141,6 +155,8 @@ export default function Timesheet() {
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [sort, setSort] = useState({ key: "empNo", dir: 1 });
   const [onlyOpenExc, setOnlyOpenExc] = useState(false);
+  const [lookup, setLookup] = useState("");
+  const [showUpload, setShowUpload] = useState(false);
   const toastTimer = useRef(null);
 
   const userCode =
@@ -159,13 +175,19 @@ export default function Timesheet() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const setF = (k) => (e) => setFilters((p) => ({ ...p, [k]: e.target.value }));
+  const lookupValue = (selected, ...keys) => {
+    for (const key of keys) if (selected?.[key] !== undefined && selected?.[key] !== null) return selected[key];
+    return "";
+  };
 
   const body = useCallback(
     (extra = {}) => ({
       json_data: {
-        payFreq: filters.payFreq || null, cutOff: filters.cutOff || null,
+        payFreq: filters.payFreq || null, cutoffType: filters.payFreq || null, cutoffFrequency: filters.cutoffFrequency || null, cutOff: filters.cutOff || null,
         empNo: filters.empNo || null, branchCode: filters.branchCode || null,
-        groupCode: filters.groupCode || null, status: filters.status || null,
+        deptCode: filters.deptCode || null, positionCode: filters.positionCode || null,
+        groupCode: filters.groupCode || null, empStatus: filters.empStatus || null,
+        clientCode: filters.clientCode || null, status: filters.status || null,
         userCode: userCode || null, ...extra,
       },
     }),
@@ -297,14 +319,23 @@ export default function Timesheet() {
 
           <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-3 xl:grid-cols-6" onKeyDown={onEnter}>
             <Field label="Payroll Frequency">
-              <select value={filters.payFreq} onChange={setF("payFreq")} className="input">
+              <select value={filters.payFreq} onChange={(e) => setFilters((p) => ({ ...p, payFreq: e.target.value, cutoffFrequency: e.target.value === "S" ? "S1" : e.target.value === "M" ? "M" : "W1", cutOff: "", cutOffName: "" }))} className="input">
                 <option value="S">Semi-Monthly</option><option value="M">Monthly</option><option value="W">Weekly</option>
               </select>
             </Field>
-            <Field label="Cut-off"><input value={filters.cutOff} onChange={setF("cutOff")} placeholder="2026092" className="input" /></Field>
-            <Field label="Employee No."><input value={filters.empNo} onChange={setF("empNo")} className="input" /></Field>
-            <Field label="Branch"><input value={filters.branchCode} onChange={setF("branchCode")} className="input" /></Field>
-            <Field label="Pay Group"><input value={filters.groupCode} onChange={setF("groupCode")} className="input" /></Field>
+            <Field label="Cut-Off Frequency">
+              <select value={filters.cutoffFrequency} onChange={(e) => setFilters((p) => ({ ...p, cutoffFrequency: e.target.value, cutOff: "", cutOffName: "" }))} className="input">
+                {(filters.payFreq === "S" ? ["S1", "S2"] : filters.payFreq === "M" ? ["M"] : ["W1", "W2", "W3", "W4"]).map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </Field>
+            <LookupField label="Cut-off" value={filters.cutOff ? `${filters.cutOff}${filters.cutOffName ? ` - ${filters.cutOffName}` : ""}` : ""} placeholder="Select Payroll Cut-Off" onClick={() => setLookup("cutoff")} />
+            <LookupField label="Employee No." value={filters.empNo ? `${filters.empNo}${filters.empName ? ` - ${filters.empName}` : ""}` : ""} placeholder="Select Employee" onClick={() => setLookup("employee")} />
+            <LookupField label="Branch" value={filters.branchCode ? `${filters.branchCode}${filters.branchName ? ` - ${filters.branchName}` : ""}` : ""} placeholder="Select Branch" onClick={() => setLookup("branch")} />
+            <LookupField label="Department" value={filters.deptCode ? `${filters.deptCode}${filters.deptName ? ` - ${filters.deptName}` : ""}` : ""} placeholder="Select Department" onClick={() => setLookup("department")} />
+            <LookupField label="Position" value={filters.positionCode ? `${filters.positionCode}${filters.positionName ? ` - ${filters.positionName}` : ""}` : ""} placeholder="Select Position" onClick={() => setLookup("position")} />
+            <LookupField label="Pay Group" value={filters.groupCode ? `${filters.groupCode}${filters.groupName ? ` - ${filters.groupName}` : ""}` : ""} placeholder="Select Pay Group" onClick={() => setLookup("group")} />
+            <LookupField label="Client" value={filters.clientCode ? `${filters.clientCode}${filters.clientName ? ` - ${filters.clientName}` : ""}` : ""} placeholder="Select Client" onClick={() => setLookup("client")} />
+            <LookupField label="Employee Status" value={filters.empStatus ? `${filters.empStatus}${filters.empStatusName ? ` - ${filters.empStatusName}` : ""}` : ""} placeholder="Select Employee Status" onClick={() => setLookup("empStatus")} />
             <Field label="Status">
               <select value={filters.status} onChange={setF("status")} className="input">
                 <option value="">All</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}
@@ -314,7 +345,13 @@ export default function Timesheet() {
 
           <div className="flex flex-wrap items-center gap-2 border-t p-3">
             <Btn disabled={loading || !filters.cutOff} onClick={load}>Load</Btn>
-            <Btn onClick={() => { setFilters(DEFAULT_FILTERS); setRows([]); setDetail(EMPTY); setSelectedTsId(null); }}>Clear</Btn>
+            <Btn type="blue" disabled={loading || !filters.cutOff || !userCode} onClick={() => setShowUpload(true)}>Upload Attendance</Btn>
+            <Btn disabled={!rows.length} onClick={() => toCsv([
+              { key: "empNo", label: "Employee No." }, { key: "empName", label: "Employee Name" },
+              { key: "status", label: "Status" }, { key: "totalRegHrs", label: "Regular Hrs" },
+              { key: "totalOtHrs", label: "OT Hrs" }, { key: "exceptionCount", label: "Exceptions" },
+            ], visible, `timesheet_summary_${filters.cutOff}`)}>Export Summary</Btn>
+            <Btn onClick={() => { setFilters(DEFAULT_FILTERS); setRows([]); setDetail(EMPTY); setSelectedTsId(null); setLookup(""); }}>Clear</Btn>
             <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
             <Btn type="blue" disabled={loading || !filters.cutOff || !userCode}
               onClick={() => run("generate", "Generate timesheets", {}, "blue", `Cut-off ${filters.cutOff}. Existing locked timesheets are not affected.`)}>Generate</Btn>
@@ -455,6 +492,31 @@ export default function Timesheet() {
         </div>
       )}
 
+      <SearchCutoffRef isOpen={lookup === "cutoff"} payFrequency={filters.payFreq} cutoffType={filters.payFreq} cutoffFrequency={filters.cutoffFrequency} onClose={(selected) => { if (selected) {
+        const selectedFrequency = lookupValue(selected, "cutoffFrequency", "cutoffFreq", "CUTOFF_FREQ", "cutoff_freq");
+        const selectedType = lookupValue(selected, "cutoffType", "CUTOFF_TYPE", "cutoff_type") || (selectedFrequency ? selectedFrequency[0] : filters.payFreq);
+        if (selectedType && selectedType !== filters.payFreq || selectedFrequency && selectedFrequency !== filters.cutoffFrequency) {
+          notify("error", "Selected payroll cut-off does not match the selected payroll frequency and period.");
+        } else setFilters((p) => ({ ...p,
+          cutOff: lookupValue(selected, "cutoffCode", "code", "value", "CUTOFF_CODE"),
+          cutOffName: lookupValue(selected, "cutoffName", "description", "label", "CUTOFF_NAME"),
+        }));
+      } setLookup(""); }} />
+      <SearchTimesheetEmployee isOpen={lookup === "employee"} filters={filters} rows={rows} onClose={(selected) => {
+        if (selected) setFilters((p) => ({ ...p, empNo: selected.empNo, empName: selected.empName }));
+        setLookup("");
+      }} />
+      <SearchBranchRef isOpen={lookup === "branch"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, branchCode: selected.branchCode || "", branchName: selected.branchName || "" })); setLookup(""); }} />
+      <SearchRefDepartment isOpen={lookup === "department"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, deptCode: selected.code || "", deptName: selected.name || "" })); setLookup(""); }} />
+      <SearchRefPosition isOpen={lookup === "position"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, positionCode: selected.code || "", positionName: selected.name || "" })); setLookup(""); }} />
+      <SearchRefPayGroup isOpen={lookup === "group"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, groupCode: selected.code || "", groupName: selected.name || "" })); setLookup(""); }} />
+      <SearchRefClient isOpen={lookup === "client"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, clientCode: selected.code || "", clientName: selected.name || "" })); setLookup(""); }} />
+      <SearchRefEmpStatus isOpen={lookup === "empStatus"} onClose={(selected) => { if (selected) setFilters((p) => ({ ...p, empStatus: selected.code || "", empStatusName: selected.name || "" })); setLookup(""); }} />
+
+      <TimesheetUpload isOpen={showUpload} onClose={() => setShowUpload(false)}
+        payFreq={filters.payFreq} cutOff={filters.cutOff} userCode={userCode}
+        onCompleted={() => { setShowUpload(false); refresh(); }} />
+
       {loading && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 overflow-hidden bg-blue-100">
           <div className="h-full w-1/3 animate-pulse bg-blue-600" />
@@ -548,6 +610,9 @@ function DataTable({ cols, rows, rowClass, keyOf }) {
 
 function Field({ label, children }) {
   return <label><span className="mb-1 block text-[11px] font-semibold uppercase text-slate-500">{label}</span>{children}</label>;
+}
+function LookupField({ label, value, placeholder, onClick }) {
+  return <Field label={label}><button type="button" onClick={onClick} className="input flex min-h-[30px] items-center justify-between text-left"><span className={value ? "truncate text-slate-800" : "text-slate-400"}>{value || placeholder}</span><span className="ml-2 text-slate-400">⌕</span></button></Field>;
 }
 function Btn({ type = "light", disabled, children, ...p }) {
   const c = {
